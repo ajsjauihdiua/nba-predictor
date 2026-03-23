@@ -24,3 +24,7 @@ export const modelApi = {
 export const scheduleApi = {
   getToday: () => api.get('/schedule/today').then(r => r.data),
 }
+
+export const accuracyApi = {
+  getStats: () => api.get('/accuracy').then(r => r.data),
+}

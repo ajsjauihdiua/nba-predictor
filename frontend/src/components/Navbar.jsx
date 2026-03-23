@@ -3,6 +3,7 @@ import { NavLink } from 'react-router-dom'
 const links = [
   { to: '/', label: 'Dashboard' },
   { to: '/schedule', label: "Tomorrow's Games" },
+  { to: '/accuracy', label: '預測準確率' },
   { to: '/teams', label: 'Teams' },
   { to: '/model', label: 'Model Stats' },
 ]

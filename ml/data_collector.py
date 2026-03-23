@@ -84,6 +84,23 @@ def save_dataset(df: pd.DataFrame, path: str = 'data/games.csv'):
     print(f"[DataCollector] Saved to {path}")
 
 
+def build_multi_season_dataset(seasons: list, path: str = 'data/games.csv') -> pd.DataFrame:
+    """Fetch and combine game data from multiple seasons."""
+    import time
+    frames = []
+    for season in seasons:
+        print(f"[DataCollector] Fetching season {season}...")
+        df = build_game_dataset(season)
+        frames.append(df)
+        time.sleep(1)
+    combined = pd.concat(frames, ignore_index=True)
+    combined = combined.drop_duplicates(subset=['GAME_ID'])
+    combined = combined.sort_values('GAME_DATE').reset_index(drop=True)
+    save_dataset(combined, path)
+    print(f"[DataCollector] Combined dataset: {len(combined)} games across {len(seasons)} seasons")
+    return combined
+
+
 if __name__ == '__main__':
     df = build_game_dataset('2025-26')
     save_dataset(df)

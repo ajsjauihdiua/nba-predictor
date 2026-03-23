@@ -60,20 +60,29 @@ export default function Schedule() {
   )
 }
 
+function confidenceInfo(maxPct) {
+  if (maxPct >= 65) return { label: '高信心', color: '#4ade80' }
+  if (maxPct >= 55) return { label: '拮抗', color: '#f59e0b' }
+  return { label: '難分勝負', color: '#f87171' }
+}
+
 function GameCard({ game }) {
   const { home_team: home, away_team: away, home_win_probability, away_win_probability, predicted_winner, game_time, game_status } = game
 
   const homePct = Math.round(home_win_probability * 100)
   const awayPct = Math.round(away_win_probability * 100)
+  const maxPct = Math.max(homePct, awayPct)
   const isLive = game_status === 2
   const isFinal = game_status === 3
+  const isUpset = maxPct < 55
   const homeColor = TEAM_COLORS[home.tricode] || '#3b82f6'
   const awayColor = TEAM_COLORS[away.tricode] || '#94a3b8'
+  const conf = confidenceInfo(maxPct)
 
   return (
     <div style={{
       background: '#161b2e',
-      border: '1px solid #2d3561',
+      border: `1px solid ${isUpset ? '#7f1d1d' : '#2d3561'}`,
       borderRadius: 16,
       padding: '20px 28px',
       display: 'grid',
@@ -91,7 +100,7 @@ function GameCard({ game }) {
 
       <TeamBlock team={away} pct={awayPct} wins={predicted_winner === 'away'} score={isFinal || isLive ? away.score : null} align="left" color={awayColor} />
 
-      <div style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 8, minWidth: 130 }}>
+      <div style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 8, minWidth: 140 }}>
         {isLive ? (
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
             <div style={{ width: 8, height: 8, borderRadius: '50%', background: '#4ade80' }} />
@@ -101,6 +110,17 @@ function GameCard({ game }) {
           <span style={{ color: '#94a3b8', fontSize: 13, fontWeight: 600 }}>FINAL</span>
         ) : (
           <span style={{ color: '#e2e8f0', fontSize: 18, fontWeight: 700 }}>{game_time}</span>
+        )}
+
+        {/* Upset alert */}
+        {isUpset && !isFinal && (
+          <div style={{
+            background: '#7f1d1d44', border: '1px solid #f87171',
+            borderRadius: 6, padding: '2px 8px',
+            fontSize: 11, fontWeight: 700, color: '#f87171',
+          }}>
+            🔥 冷門警示
+          </div>
         )}
 
         {!isFinal && (
@@ -118,9 +138,31 @@ function GameCard({ game }) {
           <span style={{ color: awayColor }}>{awayPct}%</span>
           <span style={{ color: homeColor }}>{homePct}%</span>
         </div>
+
+        {/* Confidence badge */}
+        <div style={{
+          fontSize: 10, fontWeight: 600, padding: '2px 6px', borderRadius: 4,
+          background: `${conf.color}22`, color: conf.color, alignSelf: 'center',
+        }}>
+          {conf.label}
+        </div>
       </div>
 
       <TeamBlock team={home} pct={homePct} wins={predicted_winner === 'home'} score={isFinal || isLive ? home.score : null} align="right" color={homeColor} />
+    </div>
+  )
+}
+
+function Sparkline({ form = [], align }) {
+  if (!form.length) return null
+  return (
+    <div style={{ display: 'flex', gap: 3, justifyContent: align === 'right' ? 'flex-end' : 'flex-start' }}>
+      {form.map((w, i) => (
+        <div key={i} style={{
+          width: 8, height: 8, borderRadius: '50%',
+          background: w === 1 ? '#4ade80' : '#f87171',
+        }} />
+      ))}
     </div>
   )
 }
@@ -150,6 +192,8 @@ function TeamBlock({ team, pct, wins, score, align, color }) {
         <div style={{ fontSize: 20, fontWeight: 700, color: wins ? color : '#e2e8f0' }}>{team.name}</div>
         <div style={{ fontSize: 12, color: '#64748b' }}>{team.wins}W – {team.losses}L</div>
       </div>
+
+      <Sparkline form={team.recent_form || []} align={align} />
 
       {score !== null && (
         <div style={{ fontSize: 36, fontWeight: 800, color: wins ? color : '#94a3b8' }}>{score}</div>

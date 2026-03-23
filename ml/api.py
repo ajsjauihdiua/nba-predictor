@@ -166,6 +166,8 @@ def teams_standings():
 
     try:
         df = pd.read_csv('data/games.csv')
+        df['GAME_DATE'] = pd.to_datetime(df['GAME_DATE'])
+        df = df[df['GAME_DATE'] >= '2025-10-01']  # 只看 2025-26 賽季
         records = []
         for _, row in df.iterrows():
             records.append({'abbr': row['TEAM_ABBREVIATION_HOME'], 'pts': row['PTS_HOME'],
@@ -214,13 +216,55 @@ def teams_standings():
 def schedule_today():
     """Get today's NBA games with win probability predictions."""
     from schedule_service import get_today_schedule
+    from prediction_logger import save_predictions
+    from datetime import datetime, timedelta, timezone
     try:
         games = get_today_schedule(model, features)
+        et_date = datetime.now(timezone(timedelta(hours=-5))).strftime('%m/%d/%Y')
+        save_predictions(games, et_date)
         return jsonify({'games': games, 'count': len(games)})
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
+@app.route('/accuracy', methods=['GET'])
+def accuracy():
+    """Get prediction accuracy statistics."""
+    from prediction_logger import get_accuracy_stats
+    try:
+        stats = get_accuracy_stats()
+        return jsonify(stats)
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
 
 if __name__ == '__main__':
     load_model()
+
+    from apscheduler.schedulers.background import BackgroundScheduler
+    import pytz
+
+    def scheduled_daily_job():
+        from schedule_service import get_today_schedule
+        from prediction_logger import save_predictions, resolve_predictions
+        from datetime import datetime, timedelta, timezone
+        print("[Scheduler] Running daily job...")
+        try:
+            games = get_today_schedule(model, features)
+            et_date = datetime.now(timezone(timedelta(hours=-5))).strftime('%m/%d/%Y')
+            save_predictions(games, et_date)
+            print(f"[Scheduler] Saved {len(games)} predictions for {et_date}")
+        except Exception as e:
+            print(f"[Scheduler] Save error: {e}")
+        try:
+            log = resolve_predictions()
+            print(f"[Scheduler] Resolved: {sum(1 for e in log if e.get('actual_winner'))} total")
+        except Exception as e:
+            print(f"[Scheduler] Resolve error: {e}")
+
+    scheduler = BackgroundScheduler(timezone=pytz.timezone('US/Eastern'))
+    scheduler.add_job(scheduled_daily_job, 'cron', hour=14, minute=0)
+    scheduler.start()
+    print("[Scheduler] Started — runs daily at 14:00 ET")
+
     app.run(host='0.0.0.0', port=5050, debug=False)

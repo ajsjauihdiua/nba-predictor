@@ -80,6 +80,30 @@ def get_team_current_rolling_stats(data_path='data/games.csv', window=10):
     return result
 
 
+def get_team_recent_form_map(data_path='data/games.csv', window=10):
+    """
+    Returns dict: { team_id -> [1, 0, 1, ...] } — last N game results, oldest first.
+    1 = win, 0 = loss.
+    """
+    try:
+        df = pd.read_csv(data_path)
+        df['GAME_DATE'] = pd.to_datetime(df['GAME_DATE'])
+        df = df.sort_values('GAME_DATE')
+    except FileNotFoundError:
+        return {}
+
+    records = []
+    for _, row in df.iterrows():
+        records.append({'GAME_DATE': row['GAME_DATE'], 'TEAM_ID': row['TEAM_ID_HOME'], 'WIN': int(row['HOME_WIN'])})
+        records.append({'GAME_DATE': row['GAME_DATE'], 'TEAM_ID': row['TEAM_ID_AWAY'], 'WIN': 1 - int(row['HOME_WIN'])})
+
+    hist = pd.DataFrame(records).sort_values(['TEAM_ID', 'GAME_DATE'])
+    form_map = {}
+    for team_id, grp in hist.groupby('TEAM_ID'):
+        form_map[int(team_id)] = grp.tail(window)['WIN'].tolist()
+    return form_map
+
+
 def get_rest_days(team_rolling, team_id):
     info = team_rolling.get(team_id, {})
     last_date = info.get('LAST_GAME_DATE')
@@ -143,7 +167,7 @@ def get_today_schedule(model, features, data_path='data/games.csv'):
         print(f"[Schedule] Fetching games for ET date {game_date}...")
         time.sleep(0.6)
         board = scoreboardv2.ScoreboardV2(game_date=game_date)
-        game_header = board.get_data_frames()[0]  # GameHeader
+        game_header = board.get_data_frames()[0].drop_duplicates(subset=['GAME_ID'])
         line_score  = board.get_data_frames()[1]  # LineScore (team info per game)
     except Exception as e:
         print(f"[Schedule] Error fetching scoreboard: {e}")
@@ -212,6 +236,7 @@ def get_today_schedule(model, features, data_path='data/games.csv'):
 
     # --- Static data sources ---
     team_rolling = get_team_current_rolling_stats(data_path)
+    form_map = get_team_recent_form_map(data_path)
 
     player_df = load_player_stats()
     team_groups = {}
@@ -266,22 +291,24 @@ def get_today_schedule(model, features, data_path='data/games.csv'):
             'game_status_text': game.get('gameStatusText', ''),
             'game_time':        game.get('gameTimeLocal', 'TBD'),
             'home_team': {
-                'id':      h_id,
-                'name':    home.get('teamName', ''),
-                'city':    home.get('teamCity', ''),
-                'tricode': h_tricode,
-                'wins':    home.get('wins', 0),
-                'losses':  home.get('losses', 0),
-                'score':   0,
+                'id':          h_id,
+                'name':        home.get('teamName', ''),
+                'city':        home.get('teamCity', ''),
+                'tricode':     h_tricode,
+                'wins':        home.get('wins', 0),
+                'losses':      home.get('losses', 0),
+                'score':       0,
+                'recent_form': form_map.get(h_id, []),
             },
             'away_team': {
-                'id':      a_id,
-                'name':    away.get('teamName', ''),
-                'city':    away.get('teamCity', ''),
-                'tricode': a_tricode,
-                'wins':    away.get('wins', 0),
-                'losses':  away.get('losses', 0),
-                'score':   0,
+                'id':          a_id,
+                'name':        away.get('teamName', ''),
+                'city':        away.get('teamCity', ''),
+                'tricode':     a_tricode,
+                'wins':        away.get('wins', 0),
+                'losses':      away.get('losses', 0),
+                'score':       0,
+                'recent_form': form_map.get(a_id, []),
             },
             'home_win_probability': round(prob[1], 4),
             'away_win_probability': round(prob[0], 4),

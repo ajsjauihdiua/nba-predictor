@@ -19,7 +19,8 @@ from feature_engineer import prepare_features, get_feature_columns
 
 MODEL_DIR = 'model'
 DATA_PATH = 'data/games.csv'
-SEASON = '2025-26'
+SEASONS = ['2023-24', '2024-25', '2025-26']   # 多賽季訓練
+SEASON  = SEASONS[-1]                          # 球員數據仍用最新賽季
 
 PLAYER_STATS_PATH = 'data/player_stats.csv'
 
@@ -38,10 +39,9 @@ def load_or_fetch_data() -> pd.DataFrame:
     if os.path.exists(DATA_PATH):
         print(f"[Train] Loading cached data from {DATA_PATH}")
         return pd.read_csv(DATA_PATH)
-    print("[Train] Fetching fresh data from NBA API...")
-    df = build_game_dataset(SEASON)
-    save_dataset(df, DATA_PATH)
-    return df
+    print(f"[Train] Fetching data for seasons: {SEASONS}...")
+    from data_collector import build_multi_season_dataset
+    return build_multi_season_dataset(SEASONS, DATA_PATH)
 
 
 def train():
